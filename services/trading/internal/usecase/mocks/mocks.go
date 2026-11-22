@@ -1152,6 +1152,137 @@ func (_c *Postgres_ListTrades_Call) RunAndReturn(run func(ctx context.Context, p
 	return _c
 }
 
+// ListUnreleasedQuotes provides a mock function for the type Postgres
+func (_mock *Postgres) ListUnreleasedQuotes(ctx context.Context, validAfter time.Time) ([]domain.Quote, error) {
+	ret := _mock.Called(ctx, validAfter)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListUnreleasedQuotes")
+	}
+
+	var r0 []domain.Quote
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) ([]domain.Quote, error)); ok {
+		return returnFunc(ctx, validAfter)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, time.Time) []domain.Quote); ok {
+		r0 = returnFunc(ctx, validAfter)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.Quote)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, time.Time) error); ok {
+		r1 = returnFunc(ctx, validAfter)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// Postgres_ListUnreleasedQuotes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListUnreleasedQuotes'
+type Postgres_ListUnreleasedQuotes_Call struct {
+	*mock.Call
+}
+
+// ListUnreleasedQuotes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - validAfter time.Time
+func (_e *Postgres_Expecter) ListUnreleasedQuotes(ctx any, validAfter any) *Postgres_ListUnreleasedQuotes_Call {
+	return &Postgres_ListUnreleasedQuotes_Call{Call: _e.mock.On("ListUnreleasedQuotes", ctx, validAfter)}
+}
+
+func (_c *Postgres_ListUnreleasedQuotes_Call) Run(run func(ctx context.Context, validAfter time.Time)) *Postgres_ListUnreleasedQuotes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 time.Time
+		if args[1] != nil {
+			arg1 = args[1].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *Postgres_ListUnreleasedQuotes_Call) Return(quotes []domain.Quote, err error) *Postgres_ListUnreleasedQuotes_Call {
+	_c.Call.Return(quotes, err)
+	return _c
+}
+
+func (_c *Postgres_ListUnreleasedQuotes_Call) RunAndReturn(run func(ctx context.Context, validAfter time.Time) ([]domain.Quote, error)) *Postgres_ListUnreleasedQuotes_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MarkQuoteReleased provides a mock function for the type Postgres
+func (_mock *Postgres) MarkQuoteReleased(ctx context.Context, id uuid.UUID, at time.Time) error {
+	ret := _mock.Called(ctx, id, at)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkQuoteReleased")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, time.Time) error); ok {
+		r0 = returnFunc(ctx, id, at)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// Postgres_MarkQuoteReleased_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkQuoteReleased'
+type Postgres_MarkQuoteReleased_Call struct {
+	*mock.Call
+}
+
+// MarkQuoteReleased is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - at time.Time
+func (_e *Postgres_Expecter) MarkQuoteReleased(ctx any, id any, at any) *Postgres_MarkQuoteReleased_Call {
+	return &Postgres_MarkQuoteReleased_Call{Call: _e.mock.On("MarkQuoteReleased", ctx, id, at)}
+}
+
+func (_c *Postgres_MarkQuoteReleased_Call) Run(run func(ctx context.Context, id uuid.UUID, at time.Time)) *Postgres_MarkQuoteReleased_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *Postgres_MarkQuoteReleased_Call) Return(err error) *Postgres_MarkQuoteReleased_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *Postgres_MarkQuoteReleased_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, at time.Time) error) *Postgres_MarkQuoteReleased_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // UpdateQuote provides a mock function for the type Postgres
 func (_mock *Postgres) UpdateQuote(ctx context.Context, q domain.Quote) error {
 	ret := _mock.Called(ctx, q)

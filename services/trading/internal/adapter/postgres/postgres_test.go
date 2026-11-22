@@ -272,3 +272,34 @@ func tradeIDs(trades []domain.Trade) []uuid.UUID {
 
 	return out
 }
+
+func Test_ListUnreleasedQuotes_DeadQuotesBeforeTheirDeadlineUntilReleased(t *testing.T) {
+	pg, _ := connect(t)
+	ctx := t.Context()
+	rfq, maker, now := bookOpenRFQ(t, pg)
+	validAfter := now.Add(-domain.SettlementGrace)
+
+	stale := quoteBy(rfq, maker, now.Add(-time.Hour))
+	require.NoError(t, pg.CreateQuote(ctx, stale))
+	require.NoError(t, pg.UpdateQuote(ctx, stale.WithStatus(domain.QuoteExpired)))
+
+	dead := quoteBy(rfq, maker, now)
+	require.NoError(t, pg.CreateQuote(ctx, dead))
+	require.NoError(t, pg.UpdateQuote(ctx, dead.WithStatus(domain.QuoteFailed)))
+
+	live := quoteBy(rfq, maker, now.Add(time.Second))
+	require.NoError(t, pg.CreateQuote(ctx, live))
+
+	unreleased, err := pg.ListUnreleasedQuotes(ctx, validAfter)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{dead.ID}, quoteIDs(unreleased))
+
+	require.NoError(t, pg.MarkQuoteReleased(ctx, dead.ID, now))
+	require.NoError(t, pg.MarkQuoteReleased(ctx, dead.ID, now.Add(time.Minute)))
+
+	unreleased, err = pg.ListUnreleasedQuotes(ctx, validAfter)
+	require.NoError(t, err)
+	require.Empty(t, unreleased)
+
+	require.ErrorIs(t, pg.MarkQuoteReleased(ctx, uuid.New(), now), domain.ErrNotFound)
+}

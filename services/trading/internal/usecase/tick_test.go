@@ -22,6 +22,7 @@ type book struct {
 	expired    []domain.RFQ
 	allocating []domain.Quote
 	settling   []domain.Trade
+	unreleased []domain.Quote
 }
 
 func (d deps) expectTick(now time.Time, b book) {
@@ -31,6 +32,7 @@ func (d deps) expectTick(now time.Time, b book) {
 	d.postgres.EXPECT().ListQuotesByStatus(Any, []domain.QuoteStatus{domain.QuoteAllocating}).
 		Return(b.allocating, nil).Once()
 	d.postgres.EXPECT().ListSettlingTrades(Any).Return(b.settling, nil)
+	d.postgres.EXPECT().ListUnreleasedQuotes(Any, at(now.Add(-domain.SettlementGrace))).Return(b.unreleased, nil)
 }
 
 func Test_Tick_IdleDeskDoesNotCallTheLedger(t *testing.T) {
@@ -54,6 +56,7 @@ func Test_Tick_ExpiresQuote(t *testing.T) {
 	d.postgres.EXPECT().GetQuoteForUpdate(Any, stale.ID).Return(stale, nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(stale.ID, domain.QuoteExpired)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(Any, stale.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, stale.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, quoteEvent(stale, domain.QuoteExpired), parties(taker, makerA)).Return(nil)
 
 	require.NoError(t, d.useCase(t).Tick(t.Context(), now))
@@ -129,6 +132,7 @@ func Test_Tick_SettlesWhenAllAllocated(t *testing.T) {
 	for _, q := range []domain.Quote{openSibling, allocatingSibling} {
 		d.postgres.EXPECT().UpdateQuote(Any, quoteIn(q.ID, domain.QuoteLost)).Return(nil)
 		d.ledger.EXPECT().CancelSettlement(Any, q.ID).Return(nil).Once()
+		d.postgres.EXPECT().MarkQuoteReleased(Any, q.ID, Any).Return(nil).Once()
 	}
 
 	d.events.EXPECT().Publish(Any, quoteEvent(openSibling, domain.QuoteLost), parties(taker, makerB)).Return(nil)
@@ -166,6 +170,7 @@ func (d deps) expectRFQExpiry(now time.Time) *domain.RFQ {
 	d.postgres.EXPECT().UpdateRFQ(Any, Any).Run(func(_ context.Context, r domain.RFQ) { closed = r }).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(late.ID, domain.QuoteExpired)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(Any, late.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, late.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, quoteEvent(late, domain.QuoteExpired), parties(makerA)).Return(nil)
 	d.events.EXPECT().Publish(Any, rfqUpdated(rfq), parties(taker, makerA, makerB, makerC)).Return(nil)
 
@@ -253,6 +258,7 @@ func Test_Tick_FailsTradeWhoseSettleKeepsFailing(t *testing.T) {
 	})).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(accepted.ID, domain.QuoteFailed)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(Any, accepted.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, accepted.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, tradeEvent(trade, domain.TradeFailed), parties(taker, makerA)).Return(nil)
 	d.events.EXPECT().Publish(Any, quoteEvent(accepted, domain.QuoteFailed), parties(makerA)).Return(nil)
 
@@ -281,6 +287,7 @@ func Test_Tick_FailsTradeAfterTimeout(t *testing.T) {
 	d.postgres.EXPECT().UpdateTrade(Any, Any).Run(func(_ context.Context, tr domain.Trade) { failed = tr }).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(accepted.ID, domain.QuoteFailed)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(Any, accepted.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, accepted.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, tradeEvent(trade, domain.TradeFailed), parties(taker, makerA)).Return(nil)
 	d.events.EXPECT().Publish(Any, quoteEvent(accepted, domain.QuoteFailed), parties(makerA)).Return(nil)
 
@@ -339,6 +346,7 @@ func (d deps) expectRecorded(t *testing.T, f settledFixture, settled *domain.Tra
 	d.postgres.EXPECT().UpdateRFQ(Any, Any).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(f.sibling.ID, domain.QuoteLost)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(live, f.sibling.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(live, f.sibling.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(live, Any, Any).Return(nil).Times(4)
 }
 
@@ -448,6 +456,7 @@ func Test_Tick_FailsAPartlyAllocatedTradeAfterTimeout(t *testing.T) {
 			})).Return(nil)
 			d.postgres.EXPECT().UpdateQuote(Any, quoteIn(f.won.ID, domain.QuoteFailed)).Return(nil)
 			d.ledger.EXPECT().CancelSettlement(Any, f.won.ID).Return(nil)
+			d.postgres.EXPECT().MarkQuoteReleased(Any, f.won.ID, Any).Return(nil)
 			d.events.EXPECT().Publish(Any, tradeEvent(f.trade, domain.TradeFailed), parties(taker, makerA)).Return(nil)
 			d.events.EXPECT().Publish(Any, quoteEvent(f.won, domain.QuoteFailed), parties(makerA)).Return(nil)
 
@@ -525,4 +534,37 @@ func Test_Tick_StartsNoSettlementAfterAStop(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	require.Equal(t, first.trade.ID, settled.ID)
 	require.Equal(t, domain.TradeSettled, settled.Status)
+}
+
+func Test_Tick_ReleasesDeadQuotesLeftLocked(t *testing.T) {
+	d := newDeps(t)
+	now := time.Now()
+	rfq := openRFQ(now.Add(-5 * time.Minute))
+	expired := quoteOf(rfq, makerA, "100000", domain.QuoteExpired, now.Add(-time.Minute))
+	failed := quoteOf(rfq, makerB, "100100", domain.QuoteFailed, now.Add(-2*time.Minute))
+
+	d.expectTick(now, book{unreleased: []domain.Quote{expired, failed}})
+	d.ledger.EXPECT().CancelSettlement(Any, expired.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, expired.ID, Any).Return(nil)
+	d.ledger.EXPECT().CancelSettlement(Any, failed.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, failed.ID, Any).Return(nil)
+
+	require.NoError(t, d.useCase(t).Tick(t.Context(), now))
+}
+
+func Test_Tick_KeepsADeadQuoteUnreleasedWhileTheLedgerFails(t *testing.T) {
+	d := newDeps(t)
+	now := time.Now()
+	rfq := openRFQ(now.Add(-5 * time.Minute))
+	stuck := quoteOf(rfq, makerA, "100000", domain.QuoteExpired, now.Add(-time.Minute))
+	next := quoteOf(rfq, makerB, "100100", domain.QuoteLost, now.Add(-time.Minute))
+
+	d.expectTick(now, book{unreleased: []domain.Quote{stuck, next}})
+	d.ledger.EXPECT().CancelSettlement(Any, stuck.ID).Return(domain.Errorf(domain.ErrUpstream, "ledger unavailable"))
+	d.ledger.EXPECT().CancelSettlement(Any, next.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, next.ID, Any).Return(nil)
+
+	err := d.useCase(t).Tick(t.Context(), now)
+	require.ErrorIs(t, err, domain.ErrUpstream)
+	require.ErrorContains(t, err, stuck.ID.String())
 }

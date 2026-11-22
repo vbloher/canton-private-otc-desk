@@ -190,6 +190,7 @@ func (d deps) expectTradeFailed(f acceptFixture, lockRFQ *mock.Call, trade, fail
 	d.postgres.EXPECT().UpdateTrade(Any, Any).Run(func(_ context.Context, tr domain.Trade) { *failed = tr }).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(f.quote.ID, domain.QuoteFailed)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(Any, f.quote.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(Any, f.quote.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, mock.MatchedBy(func(ev events.Event) bool {
 		return ev == tradeEvent(*trade, domain.TradeFailed)
 	}), parties(taker, makerA)).Return(nil)

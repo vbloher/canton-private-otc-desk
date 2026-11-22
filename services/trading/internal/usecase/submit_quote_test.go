@@ -93,6 +93,7 @@ func Test_SubmitQuote_InsufficientFunds(t *testing.T) {
 
 		return nil
 	})
+	d.postgres.EXPECT().MarkQuoteReleased(Any, Any, Any).Return(nil)
 	d.events.EXPECT().Publish(Any, mock.MatchedBy(func(ev events.Event) bool {
 		return ev == quoteEvent(saved, domain.QuoteFailed)
 	}), parties(makerA)).Return(nil)
@@ -165,6 +166,7 @@ func Test_SubmitQuote_ReleasesAQuoteClosedDuringItsAllocation(t *testing.T) {
 
 					return nil
 				})
+				d.postgres.EXPECT().MarkQuoteReleased(Any, Any, Any).Return(nil)
 			}
 
 			quote, err := d.useCase(t).SubmitQuote(t.Context(), dto.SubmitQuoteInput{
@@ -209,6 +211,7 @@ func Test_SubmitQuote_FailedAllocationReleasesOnlyADeadQuote(t *testing.T) {
 
 					return nil
 				})
+				d.postgres.EXPECT().MarkQuoteReleased(Any, Any, Any).Return(nil)
 			}
 
 			_, err := d.useCase(t).SubmitQuote(t.Context(), dto.SubmitQuoteInput{

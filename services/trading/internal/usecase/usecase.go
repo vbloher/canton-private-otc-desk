@@ -63,6 +63,8 @@ type Postgres interface {
 	UpdateQuote(ctx context.Context, q domain.Quote) error
 	ListQuotes(ctx context.Context, rfqIDs []uuid.UUID) ([]domain.Quote, error)
 	ListQuotesByStatus(ctx context.Context, statuses ...domain.QuoteStatus) ([]domain.Quote, error)
+	ListUnreleasedQuotes(ctx context.Context, validAfter time.Time) ([]domain.Quote, error)
+	MarkQuoteReleased(ctx context.Context, id uuid.UUID, at time.Time) error
 
 	CreateTrade(ctx context.Context, t domain.Trade) error
 	UpdateTrade(ctx context.Context, t domain.Trade) error

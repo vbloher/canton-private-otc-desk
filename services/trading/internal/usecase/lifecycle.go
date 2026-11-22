@@ -114,10 +114,25 @@ func (u *UseCase) release(ctx context.Context, taker string, q domain.Quote) {
 }
 
 func (u *UseCase) cancelSettlement(ctx context.Context, settlementID uuid.UUID) {
-	err := u.ledger.CancelSettlement(context.WithoutCancel(ctx), settlementID)
+	err := u.releaseSettlement(context.WithoutCancel(ctx), settlementID)
 	if err != nil {
-		log.Error().Ctx(ctx).Err(err).Stringer("settlement", settlementID).Msg("usecase: ledger.CancelSettlement")
+		log.Error().Ctx(ctx).Err(err).Stringer("settlement", settlementID).
+			Msg("usecase: the settlement is not released, the tick retries it")
 	}
+}
+
+func (u *UseCase) releaseSettlement(ctx context.Context, settlementID uuid.UUID) error {
+	err := u.ledger.CancelSettlement(ctx, settlementID)
+	if err != nil {
+		return fmt.Errorf("ledger.CancelSettlement: %w", err)
+	}
+
+	err = u.postgres.MarkQuoteReleased(ctx, settlementID, time.Now())
+	if err != nil {
+		return fmt.Errorf("postgres.MarkQuoteReleased: %w", err)
+	}
+
+	return nil
 }
 
 func (u *UseCase) failTrade(ctx context.Context, trade domain.Trade, reason string) error {

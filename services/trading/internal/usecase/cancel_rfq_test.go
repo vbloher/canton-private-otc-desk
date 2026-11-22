@@ -31,6 +31,7 @@ func Test_CancelRFQ_CancelsLiveQuotes(t *testing.T) {
 	for _, q := range []domain.Quote{open, allocating} {
 		d.postgres.EXPECT().UpdateQuote(Any, quoteIn(q.ID, domain.QuoteCancelled)).Return(nil)
 		d.ledger.EXPECT().CancelSettlement(Any, q.ID).Return(nil)
+		d.postgres.EXPECT().MarkQuoteReleased(Any, q.ID, Any).Return(nil)
 	}
 
 	d.events.EXPECT().Publish(Any, quoteEvent(open, domain.QuoteCancelled), parties(taker, makerA)).Return(nil)
@@ -107,6 +108,7 @@ func Test_CancelRFQ_ReleasesAfterTheCallerLeft(t *testing.T) {
 	d.postgres.EXPECT().UpdateRFQ(Any, Any).Return(nil)
 	d.postgres.EXPECT().UpdateQuote(Any, quoteIn(open.ID, domain.QuoteCancelled)).Return(nil)
 	d.ledger.EXPECT().CancelSettlement(live, open.ID).Return(nil)
+	d.postgres.EXPECT().MarkQuoteReleased(live, open.ID, Any).Return(nil)
 	d.events.EXPECT().Publish(live, Any, Any).Return(nil).Twice()
 
 	err := d.useCaseLeftAfterCommit(t, leave).CancelRFQ(ctx, dto.CancelRFQInput{Taker: taker, RFQID: rfq.ID})

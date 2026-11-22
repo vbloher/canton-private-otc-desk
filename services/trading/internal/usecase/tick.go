@@ -19,8 +19,34 @@ func (u *UseCase) Tick(ctx context.Context, now time.Time) error {
 	quotesErr := u.expireQuotes(ctx, now)
 	rfqsErr := u.expireRFQs(ctx, now)
 	settlementsErr := u.advanceSettlements(ctx, now)
+	releaseErr := u.releaseDeadQuotes(ctx, now)
 
-	return errors.Join(quotesErr, rfqsErr, settlementsErr)
+	return errors.Join(quotesErr, rfqsErr, settlementsErr, releaseErr)
+}
+
+func (u *UseCase) releaseDeadQuotes(ctx context.Context, now time.Time) (err error) {
+	quotes, err := u.postgres.ListUnreleasedQuotes(ctx, now.Add(-domain.SettlementGrace))
+	if err != nil {
+		return fmt.Errorf("postgres.ListUnreleasedQuotes: %w", err)
+	}
+
+	if len(quotes) == 0 {
+		return nil
+	}
+
+	ctx, span := tracer.StartRoot(ctx, "usecase ReleaseDeadQuotes")
+	defer func() { tracer.End(span, err) }()
+
+	errs := make([]error, 0, len(quotes))
+
+	for _, q := range quotes {
+		err := u.releaseSettlement(ctx, q.ID)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("release quote %s: %w", q.ID, err))
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 func (u *UseCase) expireQuotes(ctx context.Context, now time.Time) error {
