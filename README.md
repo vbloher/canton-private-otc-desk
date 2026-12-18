@@ -165,7 +165,7 @@ Open <http://localhost:3000>:
 
 ## Development
 
-Requirements: Go 1.27.3, Node 26 with corepack (`npm install -g corepack && corepack enable`;
+Requirements: Go 1.27.5, Node 26 with corepack (`npm install -g corepack && corepack enable`;
 pnpm's version is pinned in `web/package.json`), plus the quick-start requirements.
 
 ```bash
