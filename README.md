@@ -294,8 +294,8 @@ public URL. It skips the bot with a warning until `~/otc-maker-bot-dev/.env` exi
 `.env.example`; `DESK_URL` is the desk's public address). A named volume keeps the bot's
 identity file across deploys. Prod does not get the demo maker.
 
-Only the web app is published, on `127.0.0.1:${WEB_PORT}`; its nginx serves the SPA and proxies
-`/api/` and the WebSocket to the gateway. A reverse proxy on the host terminates TLS for the
+Every published port binds to the server's loopback. The web app is on `127.0.0.1:${WEB_PORT}`;
+its nginx serves the SPA and proxies `/api/` and the WebSocket to the gateway. A reverse proxy on the host terminates TLS for the
 domain. HTTPS is required: passkeys need a secure origin and the session cookie is `Secure`.
 
 ### Server
@@ -312,7 +312,8 @@ Once per server:
    }
    ```
 
-   With both environments on one server, give each its own `WEB_PORT` and site block.
+   With both environments on one server, give each its own site block, `WEB_PORT`,
+   `POSTGRES_HOST_PORT` and `REDIS_HOST_PORT`.
 3. For Grafana, point a second name at the server and add its site block:
 
    ```caddyfile
@@ -363,6 +364,18 @@ $EDITOR .env   # GRAFANA_ADMIN_PASSWORD, GRAFANA_ROOT_URL=https://grafana.<domai
 ```
 
 A failure there never stops the app deploy.
+
+### Postgres and Redis access
+
+Both are published on the server's loopback only, on `POSTGRES_HOST_PORT` (5439) and
+`REDIS_HOST_PORT` (6379). Reach them through an SSH tunnel:
+
+```bash
+ssh -N -L 15432:127.0.0.1:5439 -L 16379:127.0.0.1:6379 <server>
+```
+
+Then connect to `127.0.0.1:15432` (databases `identity`, `trading`, `ledger`, `notification`) and
+`127.0.0.1:16379`. Redis has no password, so any user on the server can read and change it.
 
 ### Kafka UI
 
